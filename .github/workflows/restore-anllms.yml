@@ -1,0 +1,28 @@
+name: Restore anllms folder
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Restore the folder if it is missing
+        run: |
+          if [ -f anllms/__init__.py ]; then
+            echo "anllms/ is already present - nothing to do."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git revert a635e5a --no-edit
+          test -f anllms/__init__.py
+          git push origin main
