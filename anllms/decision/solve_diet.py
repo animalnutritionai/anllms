@@ -257,8 +257,8 @@ def _effective_min_max(
     combining NASEM default floors with SolveRequest.nutrient_bounds.
     override_default=True REPLACES a default floor; override_default=False
     (or a nutrient with no default) ADDS alongside it (see NutrientBound
-    docstring, and this module's SCOPE note on the not-yet-enforced
-    ambiguity check)."""
+    docstring; the ambiguity check itself is enforced in
+    _resolve_bound())."""
     effective = {k: v for k, v in _default_bounds(evaluation).items()}
 
     for bound in request.nutrient_bounds:

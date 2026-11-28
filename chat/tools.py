@@ -449,6 +449,20 @@ class ChatSession:
         self.last_report = None
 
     def dispatch(self, tool_name: str, tool_input: dict) -> dict:
+        """Run one tool call. Never raises: any failure comes back as an
+        {"error": ...} dict so the model can relay or correct it, instead
+        of a Flask HTML 500 page the chat UI can't parse."""
+        try:
+            return self._dispatch(tool_name, tool_input)
+        except KeyError as e:
+            return {"error": f"Tool '{tool_name}' is missing a required argument: {e}. "
+                             f"Ask the user for it rather than guessing a value."}
+        except (TypeError, ValueError) as e:
+            return {"error": f"Tool '{tool_name}' got invalid input: {e}"}
+        except Exception as e:
+            return {"error": f"Tool '{tool_name}' failed unexpectedly: {e}"}
+
+    def _dispatch(self, tool_name: str, tool_input: dict) -> dict:
         if tool_name == "search_feed_ingredient":
             return {"matches": search_feed_library(tool_input["query"])}
 

@@ -17,6 +17,8 @@ dev = [
 chat = [
     "flask",
     "openai",
+    "gunicorn",  # optional production server; see README
+    "scipy",  # formulate_diet needs it; today it only arrives transitively via nasem_dairy -> SALib
 ]
 solver = [
     "scipy",

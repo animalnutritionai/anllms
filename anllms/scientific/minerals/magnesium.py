@@ -13,8 +13,9 @@ BW-scaled amount) rather than a continuous exponential curve.
     An_Mg_l (g/d) = 0.11 * MilkProd                       [Eq. 20-403]
     An_Mg_req = An_Mg_m + An_Mg_g + An_Mg_y + An_Mg_l     [Eq. 20-404]
 
-NOTE on equation numbering (RESOLVED by structural cross-reference, not by
-a direct paginated-book read): the source document's text extraction has
+NOTE on equation numbering (originally resolved by structural cross-reference;
+later CONFIRMED by a direct paginated-book read -- see docs/architecture.md,
+citation-verification session): the source document's text extraction has
 gaps in this section -- formulas for several equations (An_Mg_g, An_Mg_y,
 An_Mg_req) didn't extract as text, likely because they were images/tables
 in the original PDF, the same failure mode seen for phosphorus's Eq.
@@ -90,7 +91,7 @@ class MagnesiumGrowthNASEM2021(KnowledgeEquation):
     formula_text = "An_Mg_g (g/d) = 0.45 * Body_Gain"
     assumptions = ["Simple linear relationship, no BW-scaling term (unlike Ca/P growth equations)."]
     applicability = "Cattle with nonzero targeted body weight gain."
-    limitations = ["Equation number resolved by structural cross-reference, not a direct paginated-book read -- see known_discrepancies."]
+    limitations = []
     software_reference = NASEM_DAIRY_2021_SOFTWARE
 
     def calculate(self, body_gain_kg_per_day: float) -> EquationResult:
@@ -106,7 +107,7 @@ class MagnesiumGestationNASEM2021(KnowledgeEquation):
     name = "Magnesium requirement for gestation"
     citation = Citation(
         publication=NASEM_DAIRY_2021, chapter="6/20",
-        equation_number="Equation 20-402 (resolved by structural cross-reference -- see known_discrepancies)",
+        equation_number="Equation 20-402",
     )
     variables = [
         Variable(symbol="An_GestDay", name="Day of gestation", unit="days"),
@@ -121,7 +122,7 @@ class MagnesiumGestationNASEM2021(KnowledgeEquation):
         "(GestDay=130 -> 0 exactly; GestDay=200 -> nonzero), not assumed.",
     ]
     applicability = "Pregnant dairy cattle, particularly relevant only in late gestation (>190 days)."
-    limitations = ["Equation number resolved by structural cross-reference, not a direct paginated-book read -- see known_discrepancies."]
+    limitations = []
     software_reference = NASEM_DAIRY_2021_SOFTWARE
 
     def calculate(self, gestation_day: int, bw_kg: float) -> EquationResult:
@@ -179,11 +180,7 @@ class MagnesiumRequirementNASEM2021(KnowledgeEquation):
     formula_text = "An_Mg_req = An_Mg_m + An_Mg_g + An_Mg_y + An_Mg_l"
     assumptions = ["Applies to adult (non-calf) cattle."]
     applicability = "Adult dairy cattle: dry, lactating, and/or pregnant."
-    limitations = [
-        "Growth and gestation component equation numbers (20-401, 20-402) were resolved by "
-        "structural cross-reference rather than a direct paginated-book read -- see each "
-        "component's own known_discrepancies.",
-    ]
+    limitations = []
     software_reference = NASEM_DAIRY_2021_SOFTWARE
 
     def calculate(

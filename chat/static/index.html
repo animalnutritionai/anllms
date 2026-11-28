@@ -230,6 +230,50 @@
 
 <script>
 const STORAGE_KEY = 'anllms_conversation_v1';
+const SESSION_KEY = 'anllms_session_id_v1';
+const ACCESS_KEY_STORAGE = 'anllms_access_key_v1';
+
+// Shared access key: sent with every chat request. If the server answers 401
+// the user is asked for it once (a plain prompt, which screen readers handle
+// well) and it is remembered in this browser.
+let accessKey = '';
+try { accessKey = localStorage.getItem(ACCESS_KEY_STORAGE) || ''; } catch (e) {}
+
+async function postChat(payload) {
+  const send = () => fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Access-Key': accessKey },
+    body: JSON.stringify(payload)
+  });
+  let resp = await send();
+  if (resp.status === 401) {
+    const entered = window.prompt('Enter the access key for this assistant:');
+    if (!entered) return resp;
+    accessKey = entered.trim();
+    resp = await send();
+    if (resp.status === 401) {
+      accessKey = '';
+      try { localStorage.removeItem(ACCESS_KEY_STORAGE); } catch (e) {}
+    } else {
+      try { localStorage.setItem(ACCESS_KEY_STORAGE, accessKey); } catch (e) {}
+    }
+  }
+  return resp;
+}
+
+// Random per-browser id so the server keeps each visitor's last
+// requirements report separate (needed for "why is this number...?").
+function newSessionId() {
+  const raw = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+    : (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+  return raw.replace(/[^A-Za-z0-9_-]/g, '');
+}
+let sessionId = null;
+try { sessionId = localStorage.getItem(SESSION_KEY); } catch (e) {}
+if (!sessionId) {
+  sessionId = newSessionId();
+  try { localStorage.setItem(SESSION_KEY, sessionId); } catch (e) {}
+}
 
 let history = [];        // conversation context sent to the backend API
 let exchanges = [];      // {prompt, response, historyLengthBefore} per exchange
@@ -488,6 +532,8 @@ function newConversation() {
   latestSection = null;
   latestN = 0;
   try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+  sessionId = newSessionId();
+  try { localStorage.setItem(SESSION_KEY, sessionId); } catch (e) {}
   statusEl.textContent = '';
   inputEl.focus();
 }
@@ -511,11 +557,7 @@ async function sendMessage() {
   let assistantText;
 
   try {
-    const resp = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, history: history })
-    });
+    const resp = await postChat({ message: text, history: history, session_id: sessionId });
     const data = await resp.json();
     if (data.error) {
       assistantText = `Error: ${data.error}`;
@@ -556,11 +598,7 @@ async function retryLatestResponse() {
   let assistantText;
 
   try {
-    const resp = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: entry.prompt, history: historyForRetry })
-    });
+    const resp = await postChat({ message: entry.prompt, history: historyForRetry, session_id: sessionId });
     const data = await resp.json();
     if (data.error) {
       assistantText = `Error: ${data.error}`;

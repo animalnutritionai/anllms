@@ -172,7 +172,8 @@ class KnowledgeEquation(ABC):
     notes: str = ""
 
     # Reference software implementation used to map/verify this equation
-    # (see SoftwareReference docstring — never called at runtime).
+    # (see SoftwareReference docstring — it IS called at runtime by every
+    # equation's calculate(); it is also the mapping/cross-validation source).
     software_reference: SoftwareReference | None = None
 
     # Open discrepancies or unresolved questions found either between

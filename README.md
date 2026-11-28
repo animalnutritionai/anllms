@@ -24,10 +24,15 @@ dependency tree, and that path was abandoned before ever going live (see
   pointed at that proxy's `base_url`. (The proxy's own Render URL isn't
   recorded here yet -- see `LITELLM_BASE_URL` on the `anllms-chat`
   service's Environment tab for the live value.)
+- **Access key:** `/api/chat` requires the shared key in `ANLLMS_ACCESS_KEY`
+  (set it on the Render service; visitors enter it once in the page, which
+  remembers it per browser). If the variable is not set the chat is open --
+  fine for local development, not for the live site.
 - **Env vars set on the Render service** (Render dashboard -> service ->
   Environment tab; there is no `render.yaml` in this repo, so these are
   configured there, not in code):
   - `LITELLM_API_KEY`
+  - `ANLLMS_ACCESS_KEY` -- shared key visitors enter in the page
   - `LITELLM_BASE_URL`
   - `ANLLMS_MODEL` -- selects which model alias the LiteLLM proxy routes
     to. Active proxy aliases: Gemini Flash, Gemini Flash Lite, Mistral
