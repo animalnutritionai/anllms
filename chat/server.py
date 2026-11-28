@@ -24,8 +24,12 @@ variable is read automatically -- no code change needed per platform.
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
+import re
+import threading
+from collections import OrderedDict
 
 from flask import Flask, jsonify, request, send_from_directory
 
@@ -116,9 +120,51 @@ DEFAULT_MODEL = os.environ.get("ANLLMS_MODEL", "gemini-flash")
 
 app = Flask(__name__, static_folder="static")
 
-# NOTE: single global session -- fine for a local single-user chat window,
-# not a multi-user deployment. See ChatSession docstring.
-session = ChatSession()
+# Shared access key for /api/chat. Set ANLLMS_ACCESS_KEY on the host (Render ->
+# Environment); visitors enter it once in the page. If it is NOT set the chat
+# stays open (so local/Codespaces development needs no setup) and a warning is
+# logged -- on the live site, always set it. /api/health stays open: it makes no
+# model call and the loading screen polls it before anyone has entered the key.
+if not os.environ.get("ANLLMS_ACCESS_KEY"):
+    app.logger.warning("ANLLMS_ACCESS_KEY is not set: /api/chat is open to anyone with the URL.")
+
+
+def _access_denied():
+    """Return a 401 response if a key is required and missing/wrong, else None."""
+    expected = os.environ.get("ANLLMS_ACCESS_KEY")
+    if not expected:
+        return None
+    supplied = request.headers.get("X-Access-Key", "")
+    if hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+        return None
+    return jsonify({"error": "A valid access key is required.", "auth_required": True}), 401
+
+# Per-browser sessions. ChatSession remembers the last requirements report
+# (so explain_component works on a later turn), so it must NOT be shared
+# between visitors -- one global instance would let one user's explain_component
+# answer come from another user's cow. The page sends a random session_id with
+# each request; sessions live in memory (single Render instance), capped so a
+# flood of new ids can't grow memory without bound. A missing/invalid id gets a
+# throwaway session (explain_component then only works within that one request).
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+_MAX_SESSIONS = 200
+_SESSIONS: "OrderedDict[str, ChatSession]" = OrderedDict()
+_SESSIONS_LOCK = threading.Lock()
+
+
+def _get_session(session_id) -> ChatSession:
+    if not isinstance(session_id, str) or not _SESSION_ID_RE.match(session_id):
+        return ChatSession()
+    with _SESSIONS_LOCK:
+        existing = _SESSIONS.get(session_id)
+        if existing is not None:
+            _SESSIONS.move_to_end(session_id)
+            return existing
+        created = ChatSession()
+        _SESSIONS[session_id] = created
+        while len(_SESSIONS) > _MAX_SESSIONS:
+            _SESSIONS.popitem(last=False)
+        return created
 
 
 @app.route("/")
@@ -162,6 +208,10 @@ def health():
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
+    denied = _access_denied()
+    if denied is not None:
+        return denied
+
     import openai
 
     api_key = os.environ.get("LITELLM_API_KEY")
@@ -173,9 +223,16 @@ def chat():
 
     client = openai.OpenAI(api_key=api_key, base_url=base_url)
 
-    body = request.get_json()
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Request body must be a JSON object."}), 400
     history = body.get("history", [])  # list of {role, content}
-    user_message = body["message"]
+    user_message = body.get("message")
+    if not isinstance(user_message, str) or not user_message.strip():
+        return jsonify({"error": "A non-empty 'message' string is required."}), 400
+    if not isinstance(history, list):
+        return jsonify({"error": "'history' must be a list."}), 400
+    session = _get_session(body.get("session_id"))
 
     # OpenAI convention: system prompt is a message in the array, not a
     # separate top-level param.
@@ -222,12 +279,20 @@ def chat():
 
         tool_results = []
         for tool_call in assistant_message.tool_calls or []:
-            tool_args = json.loads(tool_call.function.arguments)
-            result = session.dispatch(tool_call.function.name, tool_args)
+            try:
+                tool_args = json.loads(tool_call.function.arguments or "{}")
+                if not isinstance(tool_args, dict):
+                    raise ValueError("tool arguments must be a JSON object")
+            except ValueError as e:
+                result = {"error": f"Could not read the tool arguments ({e}); call the tool again with valid JSON."}
+            else:
+                result = session.dispatch(tool_call.function.name, tool_args)
             tool_result_message = {
                 "role": "tool",
                 "tool_call_id": tool_call.id,
-                "content": str(result),
+                # JSON, not str(dict): unambiguous for the model, and any
+                # stray numpy value is stringified instead of breaking.
+                "content": json.dumps(result, default=str),
             }
             tool_results.append(tool_result_message)
             messages.append(tool_result_message)

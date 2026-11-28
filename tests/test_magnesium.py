@@ -57,11 +57,14 @@ def test_total_requirement_is_sum_of_components():
     assert math.isclose(result.value, maintenance + 0 + 0 + lactation, rel_tol=1e-9)
 
 
-def test_gestation_known_discrepancy_documented():
+def test_gestation_citation_is_confirmed_equation_number():
     """
-    Confirms the equation-number uncertainty is documented in the
-    explanation, so a reader isn't misled into thinking it's confirmed.
+    Eq. 20-402 was confirmed by a direct paginated-book read (see
+    docs/architecture.md, citation-verification session), so the
+    explanation must cite it plainly -- not carry a stale "unconfirmed"
+    hedge or point at a known_discrepancies entry that doesn't exist.
     """
     result = MagnesiumGestationNASEM2021().calculate(gestation_day=200, bw_kg=762)
     explanation = result.explain()
-    assert "not confirmed" in explanation.lower() or "extraction gap" in explanation.lower()
+    assert "Equation 20-402" in explanation
+    assert "cross-reference" not in explanation.lower()
