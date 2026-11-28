@@ -1,0 +1,40 @@
+name: Apply review fixes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Apply the patch onto a new branch (main is not touched)
+        run: |
+          if git ls-remote --exit-code --heads origin review-fixes >/dev/null; then
+            echo "Branch review-fixes already exists. Delete it on GitHub, then run again."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c review-fixes
+          git apply --index anllms-review-fixes.patch
+          git rm -q anllms-review-fixes.patch
+          git commit -q -m "Apply review fixes: shared access key, per-visitor sessions, error handling, stale citation cleanup"
+          git push origin review-fixes
+
+      - name: Try to open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr create --base main --head review-fixes \
+            --title "Review fixes" \
+            --body "Shared access key for /api/chat, per-visitor chat sessions, safer error handling, Mg 20-402 citation cleanup, tests. Set ANLLMS_ACCESS_KEY in Render after merging." \
+            || echo "Could not open the PR automatically. Open the review-fixes branch on GitHub and tap Compare & pull request."
